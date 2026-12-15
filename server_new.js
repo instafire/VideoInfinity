@@ -540,7 +540,9 @@ app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'studio',
 app.get('/classic', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 // Serve Vue from node_modules so the studio works offline (local-first).
 app.use('/vendor/vue', express.static(path.join(__dirname, 'node_modules', 'vue', 'dist')));
-app.use(express.static(path.join(__dirname, 'public_new')));
+// public_new/ is the earlier experimental v2 UI and is intentionally not served
+// (README/CLAUDE.md). Serving it here shadowed public/index.html at /index.html
+// and exposed the unfinished UI's assets (e.g. /js/app.js).
 app.use(express.static(path.join(__dirname, 'public')));
 
 // 1. SETUP FOLDERS
