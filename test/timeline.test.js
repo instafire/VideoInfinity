@@ -201,6 +201,16 @@ async function main() {
             const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
             assert.ok(html.includes('InteractivePlayer'), 'player is inlined');
             assert.ok(!/unpkg\.com|cdn\.tailwindcss/.test(html), 'export has no CDN dependencies');
+            // The clip-less option ('Not ready yet') must still report analytics:
+            // the tracker falls back to the option id when there is no clipId.
+            assert.ok(html.includes('detail.option.id'), 'clip-less choices fall back to the option id for analytics');
+            const tracked = await api('POST', '/api/analytics/track', {
+                projectId, label: 'Not ready yet', target: 'opt-2', source: 'published', eventType: 'choice'
+            });
+            assert.equal(tracked.status, 200, JSON.stringify(tracked.data));
+            const stats = await api('GET', `/api/analytics/${projectId}?source=published`);
+            assert.ok(stats.data.some((row) => row.choice_label === 'Not ready yet' && row.count >= 1),
+                'clip-less choice is counted in analytics');
         });
 
         await step('render refuses an empty timeline', async () => {

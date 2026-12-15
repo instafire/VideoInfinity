@@ -2236,7 +2236,9 @@ ${js.replace(/<\/script/gi, '<\\/script')}
     var player = new InteractivePlayer(document.getElementById('movie'), Object.assign({}, movie, {
         startScreen: true,
         onEvent: function (type, detail) {
-            if (type === 'choice' && detail && detail.option) track('choice', detail.option.label || 'Choice', detail.option.clip && detail.option.clip.clipId);
+            // Clip-less options (jump / end / keep watching) have no clipId; fall back to the
+            // option id so their choices are still counted instead of silently dropped.
+            if (type === 'choice' && detail && detail.option) track('choice', detail.option.label || 'Choice', (detail.option.clip && detail.option.clip.clipId) || detail.option.id);
             if (type === 'ended') track('ending', detail.label || 'The End', detail.endingId);
         }
     }));
