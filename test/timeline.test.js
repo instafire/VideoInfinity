@@ -103,6 +103,16 @@ async function main() {
             assert.ok(projectId > 0);
         });
 
+        await step('experimental public_new UI is not served', async () => {
+            const index = await fetch(`${BASE}/index.html`);
+            assert.equal(index.status, 200);
+            const html = await index.text();
+            assert.ok(!html.includes('VideoStudio - Interactive Movie Creator'),
+                '/index.html must be the classic studio, not the public_new experiment');
+            const asset = await fetch(`${BASE}/js/app.js`);
+            assert.equal(asset.status, 404, 'public_new assets must not be exposed');
+        });
+
         const uploaded = {};
         await step('upload standard FFmpeg MP4s (ftyp box size 0x20)', async () => {
             const header = fs.readFileSync(intro).subarray(0, 8).toString('hex');
