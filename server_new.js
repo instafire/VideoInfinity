@@ -145,6 +145,13 @@ function validateTitle(title) {
     return typeof title === 'string' && title.length > 0 && title.length <= 200;
 }
 
+// Bounds for the analytics + bulk endpoints (200 matches the title/name
+// caps above; the bulk cap keeps the generated IN (?, ?, ...) placeholder
+// list a sane size).
+const MAX_ANALYTICS_LABEL_LENGTH = 200;
+const MAX_ANALYTICS_TARGET_LENGTH = 200;
+const MAX_BULK_DELETE_IDS = 500;
+
 function validateColor(color) {
     return /^#[0-9A-Fa-f]{6}$/.test(color);
 }
@@ -784,6 +791,12 @@ app.post('/api/analytics/track', async (req, res) => {
     if (!target || typeof target !== 'string') {
         return res.status(400).json({ error: 'Invalid target' });
     }
+    if (target.length > MAX_ANALYTICS_TARGET_LENGTH) {
+        return res.status(400).json({ error: 'Analytics target too long' });
+    }
+    if (typeof label === 'string' && label.length > MAX_ANALYTICS_LABEL_LENGTH) {
+        return res.status(400).json({ error: 'Analytics label too long' });
+    }
     const source = normalizeAnalyticsSource(requestedSource, req);
     if (!source) {
         return res.status(400).json({ error: 'Invalid analytics source' });
@@ -1347,6 +1360,9 @@ app.post('/api/delete_clips_bulk', async (req, res) => {
         const { ids } = req.body;
         if (!ids || !Array.isArray(ids) || ids.length === 0) {
             return res.status(400).json({ error: "Invalid ID list" });
+        }
+        if (ids.length > MAX_BULK_DELETE_IDS) {
+            return res.status(400).json({ error: `Too many IDs (max ${MAX_BULK_DELETE_IDS})` });
         }
 
         // FIX: Validate each ID
