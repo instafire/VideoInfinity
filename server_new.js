@@ -626,8 +626,24 @@ const dbReady = (async () => {
         `ALTER TABLE clips ADD COLUMN scene_notes TEXT`,
         `ALTER TABLE clips ADD COLUMN preset_id TEXT`
     ];
-    for(let m of migrations) {
-        try { await db.exec(m); } catch(e){ console.warn('Migration skipped (likely already exists):', m.substring(0, 50)); }
+    // Probe before altering: check PRAGMA table_info and only run an ALTER
+    // when the column is genuinely missing. Running every ALTER blind used
+    // to log ~38 "Migration skipped" warnings per boot, which buried real
+    // migration failures in the noise; a failure of a migration that
+    // actually runs is now logged as an error so it stands out.
+    const probedTableColumns = new Map();
+    for (let m of migrations) {
+        const alter = /^ALTER TABLE\s+(\w+)\s+ADD COLUMN\s+(\w+)/i.exec(m.trim());
+        if (alter) {
+            const [, table, column] = alter;
+            if (!probedTableColumns.has(table)) {
+                const rows = await db.all(`PRAGMA table_info(${table})`);
+                probedTableColumns.set(table, new Set(rows.map(r => r.name)));
+            }
+            if (probedTableColumns.get(table).has(column)) continue;
+        }
+        try { await db.exec(m); }
+        catch (e) { console.error('Migration failed:', m.substring(0, 50), '-', e.message); }
     }
 
     // Performance indexes
