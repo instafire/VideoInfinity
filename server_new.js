@@ -1489,6 +1489,18 @@ app.post('/api/clip', async (req, res) => {
     if (isNaN(parseFloat(start)) || isNaN(parseFloat(end))) {
         return res.status(400).json({ error: 'Invalid time values' });
     }
+    // speed/volume land verbatim in ffmpeg filter args (atempo=/volume=) and
+    // in the duration math below; reject out-of-range values here with a 400
+    // instead of letting them fail later as a generic render 500 (or push
+    // the stored duration negative).
+    const speedValue = speed === undefined || speed === null || speed === '' ? 1 : Number(speed);
+    if (!Number.isFinite(speedValue) || speedValue < 0.25 || speedValue > 4) {
+        return res.status(400).json({ error: 'Invalid speed (must be between 0.25 and 4)' });
+    }
+    const volumeValue = volume === undefined || volume === null || volume === '' ? 1 : Number(volume);
+    if (!Number.isFinite(volumeValue) || volumeValue < 0 || volumeValue > 4) {
+        return res.status(400).json({ error: 'Invalid volume (must be between 0 and 4)' });
+    }
 
     try {
         const video = await db.get('SELECT * FROM videos WHERE id = ?', [sourceId]);
@@ -1516,10 +1528,16 @@ app.post('/api/clip', async (req, res) => {
 
         let command = ffmpeg(sourcePath).setStartTime(startSec).setDuration(duration);
         
-        if(speed && parseFloat(speed)!==1.0) { 
-            command.audioFilters(`atempo=${parseFloat(speed)}`); 
-            duration=duration/parseFloat(speed); 
-            command.videoFilters(`setpts=${1/parseFloat(speed)}*PTS`); 
+        if (speedValue !== 1.0) {
+            // A single atempo only accepts 0.5-2.0 per instance, so chain
+            // factors to cover the full validated 0.25-4 range
+            // (0.25 = 0.5 x 0.5, 4 = 2 x 2).
+            let remaining = speedValue;
+            while (remaining < 0.5) { command.audioFilters('atempo=0.5'); remaining /= 0.5; }
+            while (remaining > 2) { command.audioFilters('atempo=2'); remaining /= 2; }
+            command.audioFilters(`atempo=${remaining}`);
+            duration = duration / speedValue;
+            command.videoFilters(`setpts=${1 / speedValue}*PTS`);
         }
         
         if(filter && filter!=='none') { 
@@ -1528,8 +1546,8 @@ app.post('/api/clip', async (req, res) => {
             if(filter==='vivid') command.videoFilters('eq=saturation=2'); 
         }
         
-        if(volume && parseFloat(volume)!==1.0) { 
-            command.audioFilters(`volume=${parseFloat(volume)}`); 
+        if (volumeValue !== 1.0) {
+            command.audioFilters(`volume=${volumeValue}`);
         }
         
         command.videoCodec('libx264').audioCodec('aac')
